@@ -103,6 +103,8 @@ func _ready() -> void:
 	print("[butin] %d objets, %d coffres, %d mannequins" % [pillage.items.size(), pillage.chests.size(), pillage.targets.size()])
 	player.arsenal.starting_kit()
 	start_visit()
+	if not (G.check_mode or G.sim_mode or G.perf_mode or G.icons_dir != ""):
+		await Prechauffage.lancer(self, get_viewport().get_camera_3d(), player)
 	if G.icons_dir != "":
 		_icones(G.icons_dir)
 	elif G.perf_mode:
@@ -132,6 +134,12 @@ func _apply_quality() -> void:
 	sun.shadow_enabled = q > 0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == 2 else DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 70.0 if q == 2 else 45.0
+	# Cadence : limite d'images, VSync, fréquence de la physique (pas pendant les tests, qui
+	# imposent la leur).
+	if not (G.check_mode or G.tour_mode or G.sim_mode or G.perf_mode):
+		Engine.max_fps = int(G.settings.get("fps_max", 120))
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(G.settings.get("vsync", true)) else DisplayServer.VSYNC_DISABLED)
+		Engine.physics_ticks_per_second = int(G.settings.get("physique", 120))
 
 
 func _set_mode(m: String) -> void:
@@ -1457,6 +1465,20 @@ func _check_tyroliennes() -> String:
 	return "tyrolienne en %.1f s, bot au sommet en %.1f s" % [t_up, t_bot]
 
 
+## Préchauffage : se déroule, se retire, ne laisse rien derrière lui ; mesures (saccades).
+func _check_prechauffage() -> String:
+	var n0 := get_child_count()
+	var t0 := Time.get_ticks_msec()
+	await Prechauffage.lancer(self, get_viewport().get_camera_3d(), player)
+	await get_tree().process_frame
+	if get_child_count() != n0:
+		_fail("préchauffage : %d nœuds en trop" % (get_child_count() - n0))
+	G.mark("test")
+	if G.last_event != "test":
+		_fail("marque d'événement")
+	return "préchauffage en %d ms" % (Time.get_ticks_msec() - t0)
+
+
 func _check_meteo() -> String:
 	var fog0 := ile.env.fog_density
 	var sun0 := ile.sun.rotation_degrees
@@ -1816,6 +1838,7 @@ func _check_bots() -> String:
 	# Rythme : bonus de redéploiement, argent des éliminations, ravitaillement aérien, annonces,
 	# musique, sons à l'écran, résumé du duel.
 	out.append(await _check_rythme())
+	out.append(await _check_prechauffage())
 	# Météo : coucher de soleil, pluie, brouillard, retour à la normale.
 	out.append(await _check_meteo())
 	# Contrats et séries.

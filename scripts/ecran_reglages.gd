@@ -205,6 +205,12 @@ func _affichage() -> void:
 	_choice("Qualité graphique", "Résolution du rendu 3D et ombres (l'interface reste nette).", "qualite", [0, 1, 2],
 		["Performance (60 %)", "Équilibrée (75 %)", "Qualité (100 %)"])
 	_choice("Images par seconde", "Compteur à côté de la mini-carte.", "show_fps", [true, false], ["Affichées", "Masquées"])
+	_choice("Limite d'images par seconde", "120 pour un écran 120 Hz ; 60 économise la batterie.", "fps_max", [120, 90, 60, 0],
+		["120", "90", "60", "Aucune"])
+	_choice("Synchronisation verticale (VSync)", "Désactivée : un peu moins de latence, mais l'image peut se déchirer.", "vsync",
+		[true, false], ["Activée", "Désactivée"])
+	_choice("Fréquence de la physique", "120 Hz : déplacements et tirs plus réactifs. 60 Hz : moins de calcul (téléphone qui chauffe).", "physique",
+		[120, 60], ["120 Hz", "60 Hz"])
 	_choice("Mesures de performances", "Temps de calcul (processeur, carte graphique), appels de dessin, triangles.", "mesures", [false, true], ["Masquées", "Affichées"])
 	_choice("Mini-carte", "Elle tourne avec la vue, ou le nord reste en haut.", "minicarte_nord", [false, true], ["Tourne avec la vue", "Nord en haut"])
 	_choice("Météo", "Aléatoire : pluie, orage ou brouillard marin certaines parties. Le soleil se couche toujours.", "meteo",

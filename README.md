@@ -110,6 +110,30 @@ chercher le coffre ou guetter un moment, puis redescendent.
 |---|---|
 | ![Annonce et sons à l'écran](docs/captures/51_annonce.jpg) | |
 
+### Performances et réactivité (repris de X Damage)
+
+- **Physique à 120 Hz** (au lieu de 60) : déplacements, sauts et tirs pris en compte deux fois plus
+  souvent, avec l'interpolation pour l'affichage. Réglable (Réglages › Affichage › Fréquence de la
+  physique : 120 ou 60 Hz si le téléphone chauffe).
+- **Entrées traitées telles quelles** : plus de regroupement des mouvements de la manette d'une
+  image à l'autre (`Input.use_accumulated_input = false`, `agile_event_flushing`).
+- **Cadence** : limite d'images (120 par défaut, 90, 60 ou aucune) et VSync activable ; le
+  cadencement d'images Android (Swappy) est désactivé, comme dans X Damage où il bloquait l'écran
+  sous 120 Hz.
+- **Préchauffage au chargement** : derrière un court écran « Chargement… », tout ce qui n'apparaît
+  qu'en partie (explosion, fumée, butin, coffres, largages, corps des bots, armes et camouflages,
+  mur de la Brume, pluie, faisceau du phare, parachute, avion) est affiché une fois, ainsi que les
+  caractères de l'interface à toutes les tailles : plus d'à-coup à leur première apparition.
+- **Caractères hors police** (→, ↻, ▮) remplacés : sur Android, chercher un caractère absent dans
+  les polices du système peut figer le jeu.
+- **Ciel** : la météo ne le retouche que si sa couleur change de façon visible (chaque retouche
+  recalcule son éclairage), et cet éclairage est calculé en plus petit.
+- **Interface** : la mini-carte, le réticule et le bandeau du bas ne sont redessinés que quand ce
+  qu'ils montrent change, plus à chaque image.
+- **Mesures de performances** : 1 % d'images les plus lentes, pire image, fréquence réelle de
+  l'écran et de la physique, et compteur de **saccades** (> 40 ms) avec l'événement de jeu qui les a
+  précédées (explosion, élimination, éclair, coffre…), pour trouver ce qui accroche sur le téléphone.
+
 ### Météo
 
 Le **soleil se couche** au fil de la partie : lumière dorée, puis orangée ; le dernier cercle se

@@ -13,6 +13,15 @@ var input_mode := "kbm"   # "kbm", "pad" ou "touch"
 var tour_mode := false
 var check_mode := false
 var pad_device := 0             # dernière manette utilisée (vibrations)
+## Dernier événement de jeu marquant : l'affichage des mesures le cite quand une image a été trop
+## longue, pour savoir ce qui provoque une saccade sur le téléphone.
+var last_event := ""
+var last_event_ms := 0
+
+
+func mark(event: String) -> void:
+	last_event = event
+	last_event_ms = Time.get_ticks_msec()
 var bake_nav := false
 var icons_dir := ""             # --icones=DIR : rendus des armes (profil, fond transparent)
 var perf_mode := false         # --perf : mesures de rendu à quelques points de vue (avec écran)
@@ -35,7 +44,10 @@ var settings := {
 	"accel_pad": true,          # accélération quand le stick droit est poussé à fond
 	"vibrations": true,
 	"sons_visuels": true,
-	"meteo": "aleatoire",      # aleatoire ou beau       # indicateurs visuels des pas et des tirs autour du réticule
+	"meteo": "aleatoire",      # aleatoire ou beau
+	"fps_max": 120,            # limite d'images par seconde (0 : aucune)
+	"vsync": true,
+	"physique": 120,           # pas de physique par seconde (120 : plus réactif, 60 : moins de calcul)       # indicateurs visuels des pas et des tirs autour du réticule
 	"bots": 15,             # adversaires dans une partie (0 à 23)
 	"difficulte": 1,        # 0 facile, 1 normal, 2 difficile
 	"qualite": 1,           # 0 performance, 1 équilibrée, 2 qualité (résolution 3D, ombres)
@@ -69,6 +81,9 @@ const ANY_DEVICE := -1
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Réactivité (comme X Damage) : chaque mouvement de la manette est traité tel quel, sans être
+	# regroupé avec les suivants jusqu'à l'image d'après.
+	Input.use_accumulated_input = false
 	for a in OS.get_cmdline_user_args():
 		if a == "--tour":
 			tour_mode = true

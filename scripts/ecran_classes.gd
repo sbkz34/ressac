@@ -400,7 +400,7 @@ func _fill_weapon_detail() -> void:
 	UIStyle.label(_detail, "%s · chargeur %d · élimine en %s" % [a.type, Armes.chargeur_de(cand), UIStyle.ttk_text(id)], "texte", 15, UIStyle.DOUX)
 	if id != current:
 		var leg := UIStyle.hbox(_detail, 14)
-		UIStyle.label(leg, "▮ arme équipée", "texte", 13, UIStyle.OR)
+		UIStyle.label(leg, "repère or : arme équipée", "texte", 13, UIStyle.OR)
 		UIStyle.label(leg, "bleu : mieux", "texte", 13, UIStyle.MIEUX)
 		UIStyle.label(leg, "orange : moins bien", "texte", 13, UIStyle.MOINS)
 	_stats_grid(_detail, cand, _arme(d, _slot), 2)

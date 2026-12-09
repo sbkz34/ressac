@@ -30,6 +30,10 @@ var _perf: Label
 var _perf_t := 0.0
 var _perf_acc := [0.0, 0.0, 0.0, 0]   # sommes : image, processeur, graphique ; nombre d'images
 var _perf_on := false
+var _perf_hist: Array[float] = []
+var _hitches := 0
+var _last_hitch := ""
+const HITCH_MS := 40.0
 var _map: MapView
 var _cross: Crosshair
 var _vitals: Vitals
@@ -370,6 +374,7 @@ func _on_killed(killer: String, victim: String, cause: String, by_player: bool, 
 
 ## Grande annonce en haut de l'écran (Brume, survivants, ravitaillement), avec un son.
 func annonce(titre: String, sous: String) -> void:
+	G.mark("annonce " + titre)
 	_annonce_titre.text = titre
 	_annonce_sous.text = sous
 	_annonce_sous.visible = sous != ""
@@ -445,6 +450,7 @@ func start_killcam(k: Joueur, dist: float) -> void:
 		_killcam.far = 2200.0
 		player.get_parent().add_child(_killcam)
 	kc_target = k
+	G.mark("caméra de la mort")
 	_kc_name.text = k.nom
 	var w := k.arsenal.current()
 	_kc_arme.text = ("%s · %d m" % [Armes.info(String(w.id)).nom, int(round(dist))]) if not w.is_empty() else "%d m" % int(round(dist))
@@ -558,7 +564,16 @@ func _layout() -> void:
 ## triangles, mémoire.
 func _update_perf(delta: float) -> void:
 	var rid := get_viewport().get_viewport_rid()
-	_perf_acc[0] += delta * 1000.0
+	var ms := delta * 1000.0
+	_perf_acc[0] += ms
+	# Historique des 2 dernières secondes (1 % le plus lent) et saccades (> 40 ms) avec ce qui venait
+	# de se passer dans la partie.
+	_perf_hist.append(ms)
+	if _perf_hist.size() > 240:
+		_perf_hist.pop_front()
+	if ms > HITCH_MS:
+		_hitches += 1
+		_last_hitch = "%d ms%s" % [int(ms), (" après « %s »" % G.last_event) if G.last_event != "" and Time.get_ticks_msec() - G.last_event_ms < 1500 else ""]
 	_perf_acc[1] += RenderingServer.viewport_get_measured_render_time_cpu(rid) + RenderingServer.get_frame_setup_time_cpu()
 	_perf_acc[2] += RenderingServer.viewport_get_measured_render_time_gpu(rid)
 	_perf_acc[3] += 1
@@ -571,12 +586,20 @@ func _update_perf(delta: float) -> void:
 	var gpu: float = _perf_acc[2] / n
 	var scripts := (Performance.get_monitor(Performance.TIME_PROCESS) + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0
 	var f := func(x: float) -> String: return ("%.1f" % x).replace(".", ",")
-	_perf.text = "image %s ms · jeu %s ms · rendu %s ms · GPU %s\n%d appels de dessin · %d objets · %s k triangles · %d Mo" % [
+	var sorted := _perf_hist.duplicate()
+	sorted.sort()
+	var p99: float = sorted[int(sorted.size() * 0.99)] if not sorted.is_empty() else frame
+	var worst: float = sorted[-1] if not sorted.is_empty() else frame
+	var head := "%d i/s · 1 %% bas %d i/s · pire image %s ms · écran %d Hz · physique %d Hz\n" % [
+		Engine.get_frames_per_second(), int(1000.0 / maxf(p99, 0.1)), f.call(worst),
+		int(round(DisplayServer.screen_get_refresh_rate())), Engine.physics_ticks_per_second]
+	var tail := ("\nsaccades > %d ms : %d · dernière : %s" % [int(HITCH_MS), _hitches, _last_hitch]) if _hitches > 0 else ""
+	_perf.text = head + "image %s ms · jeu %s ms · rendu %s ms · GPU %s\n%d appels de dessin · %d objets · %s k triangles · %d Mo" % [
 		f.call(frame), f.call(scripts), f.call(render_cpu), (f.call(gpu) + " ms") if gpu > 0.0 else "n. d.",
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
 		f.call(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0),
-		int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0)]
+		int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0)] + tail
 	_perf_t = 0.0
 	_perf_acc = [0.0, 0.0, 0.0, 0]
 
@@ -1031,7 +1054,7 @@ func _progression_report(r: Dictionary) -> void:
 	UIStyle.label(head, "+%s XP" % Progression._nombre(int(r.total)), "titre", 30, UIStyle.OR)
 	var av: Array = r.avant
 	var ap: Array = r.apres
-	var lvl_txt := "NIVEAU %d" % int(ap[0]) if int(ap[0]) == int(av[0]) else "NIVEAU %d → %d" % [int(av[0]), int(ap[0])]
+	var lvl_txt := "NIVEAU %d" % int(ap[0]) if int(ap[0]) == int(av[0]) else "NIVEAU %d › %d" % [int(av[0]), int(ap[0])]
 	var lv := UIStyle.label(head, lvl_txt, "titre", 30, UIStyle.TEXTE if int(ap[0]) == int(av[0]) else Color(0.55, 0.9, 1.0))
 	lv.size_flags_vertical = Control.SIZE_SHRINK_END
 	var bar := ProgressBar.new()
@@ -1218,7 +1241,7 @@ func _process(delta: float) -> void:
 		if G.input_mode == "pad" and a.target_item is Butin and a.needs_reload():
 			k = "Maintenir %s" % k
 			if a._use_t > 0.0 and not a._use_done:
-				k += " " + "▮".repeat(int(clampf(a._use_t / Arsenal.USE_HOLD, 0.0, 1.0) * 5.0)) + "▯".repeat(5 - int(clampf(a._use_t / Arsenal.USE_HOLD, 0.0, 1.0) * 5.0))
+				k += " %d %%" % int(clampf(a._use_t / Arsenal.USE_HOLD, 0.0, 1.0) * 100.0)
 		_prompt.text = "%s : %s" % [k, a.interact_label()]
 	else:
 		_prompt.text = ""
@@ -1418,8 +1441,20 @@ class MiniMap:
 		_tex = load("res://assets/map/carte_fond.png")
 		_tex_ppm = float(_tex.get_width()) / float(G.data.get("monde", 640))
 
-	func _process(_d: float) -> void:
-		if is_visible_in_tree():
+	var _last_pos := Vector3.INF
+	var _last_yaw := 0.0
+	var _since := 0.0
+
+	## Redessinée seulement quand la vue bouge assez pour se voir, ou 15 fois par seconde (marqueurs).
+	func _process(d: float) -> void:
+		if not is_visible_in_tree() or player == null:
+			return
+		_since += d
+		var moved := player.global_position.distance_to(_last_pos) > 0.25 or absf(wrapf(player.rotation.y - _last_yaw, -PI, PI)) > 0.006
+		if moved or _since > 0.066:
+			_since = 0.0
+			_last_pos = player.global_position
+			_last_yaw = player.rotation.y
 			queue_redraw()
 
 	func _draw() -> void:
@@ -1528,6 +1563,8 @@ class Crosshair:
 	var _hit_kind := ""
 	var _dmg: Array = []          # [position de l'attaquant, temps restant]
 	var _sons: Array = []         # [position, "pas" ou "tir", intensité 0..1]
+	var _key := ""
+	var _was_anim := false
 	var _sons_t := 0.0
 
 	## Touché : un arc rouge autour du centre indique d'où vient le tir.
@@ -1576,7 +1613,16 @@ class Crosshair:
 		for d in _dmg:
 			d[1] = float(d[1]) - delta
 		_dmg = _dmg.filter(func(d): return float(d[1]) > 0.0)
-		queue_redraw()
+		# Redessiné seulement si ce qu'il montre change (dispersion, visée, marqueurs, arcs).
+		var key := ""
+		if arsenal:
+			key = "%d|%d|%s|%s|%s|%s" % [int(arsenal.spread * 20.0), int(arsenal.ads * 20.0), arsenal.can_use_weapon(),
+				arsenal.view.hidden_by_scope, arsenal.assist_target != null, arsenal.current().is_empty()]
+		var anim := _hit_t > 0.0 or not _dmg.is_empty() or not _sons.is_empty()
+		if anim or key != _key or _was_anim:
+			_key = key
+			queue_redraw()
+		_was_anim = anim
 
 	func _draw() -> void:
 		if arsenal == null:
@@ -1632,9 +1678,21 @@ class Vitals:
 	extends Control
 	## En bas au centre : plaques dans le sac, armure (3 segments), santé, arme en main et munitions.
 	var arsenal: Arsenal
+	var _key := ""
 
+	## Redessinée seulement quand une valeur affichée change.
 	func _process(_d: float) -> void:
-		queue_redraw()
+		if arsenal == null:
+			return
+		var s := arsenal.sante
+		var w := arsenal.current()
+		var o := arsenal.other()
+		var key := "%d|%d|%d|%d|%d|%d|%d|%s|%s|%d|%d|%s|%d|%d" % [int(s.hp), int(s.armor), arsenal.plates, arsenal.letal_n, arsenal.tactique_n,
+			int(arsenal.gas_mask), int(arsenal.plate_t * 30.0), w.get("id", ""), w.get("chargeur", 0), int(arsenal.reserve.get(Armes.de(w).munition, 0)) if not w.is_empty() else 0,
+			int(arsenal.reload_t * 20.0) if arsenal.reloading else -1, o.get("id", ""), int(size.x), int(w.get("rarete", 0))]
+		if key != _key:
+			_key = key
+			queue_redraw()
 
 	func _draw() -> void:
 		if arsenal == null:
@@ -1691,7 +1749,7 @@ class Vitals:
 			_text(font, Vector2(ax, y + 48), "rechargement…", 15, Color(1, 0.9, 0.6))
 		var o := arsenal.other()
 		if not o.is_empty():
-			_text(font, Vector2(ax + 120, y + 48), "↻ %s" % String(Armes.info(o.id).nom), 13, Color(1, 1, 1, 0.55))
+			_text(font, Vector2(ax + 120, y + 48), "› %s" % String(Armes.info(o.id).nom), 13, Color(1, 1, 1, 0.55))
 
 	func _text(font: Font, at: Vector2, t: String, fs: int, col: Color) -> void:
 		draw_string_outline(font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0, 0, 0, 0.8))

@@ -186,6 +186,7 @@ func _process(delta: float) -> void:
 	pluie = move_toward(pluie, cible, delta / 25.0)
 	if type == "pluie" and cible > 0.0 and not _annonce_pluie and partie:
 		_annonce_pluie = true
+		G.mark("début de la pluie")
 		partie.announce.emit("ORAGE EN APPROCHE" if orage else "AVERSE EN APPROCHE", "La pluie couvre le bruit des pas")
 	# Brouillard marin : se lève entre la phase 2 et la phase 3.
 	if type == "brouillard":
@@ -196,6 +197,7 @@ func _process(delta: float) -> void:
 		if _orage_t <= 0.0:
 			_orage_t = rng.randf_range(10.0, 26.0)
 			_eclair = 1.0
+			G.mark("éclair")
 			var d := rng.randf_range(0.4, 2.2)
 			get_tree().create_timer(d).timeout.connect(func(): G.play("thunder", -6.0 - d * 2.0, rng.randf_range(0.85, 1.05)))
 	_eclair = maxf(0.0, _eclair - delta * 5.0)
@@ -228,9 +230,15 @@ func _appliquer(delta: float) -> void:
 	ile.sun.light_color = (k[2] as Color).lerp(Color(0.75, 0.78, 0.85), gris * 0.7)
 	ile.sun.light_energy = float(k[3]) * (1.0 - 0.6 * gris) + flash * 1.5
 	ile.sun.shadow_opacity = lerpf(1.0, 0.35, gris)
-	sm.sky_top_color = (k[4] as Color).lerp(Color(0.3, 0.33, 0.38), gris * 0.85).lerp(Color(0.8, 0.82, 0.86), brouillard * 0.6)
-	sm.sky_horizon_color = (k[5] as Color).lerp(Color(0.5, 0.52, 0.55), gris * 0.85).lerp(Color(0.85, 0.87, 0.88), brouillard * 0.8)
-	sm.ground_horizon_color = (_defaut.gnd as Color).lerp(sm.sky_horizon_color, 0.6)
+	# Le ciel n'est retouché que si sa couleur a changé de façon visible : chaque retouche fait
+	# recalculer son éclairage (coûteux), et sans ce seuil ce serait à chaque image.
+	var top := (k[4] as Color).lerp(Color(0.3, 0.33, 0.38), gris * 0.85).lerp(Color(0.8, 0.82, 0.86), brouillard * 0.6)
+	var hor := (k[5] as Color).lerp(Color(0.5, 0.52, 0.55), gris * 0.85).lerp(Color(0.85, 0.87, 0.88), brouillard * 0.8)
+	if _ecart(top, sm.sky_top_color) > 0.012 or _ecart(hor, sm.sky_horizon_color) > 0.012:
+		sm.sky_top_color = top
+		sm.sky_horizon_color = hor
+		sm.ground_horizon_color = (_defaut.gnd as Color).lerp(hor, 0.6)
+		sky_updates += 1
 	ile.env.ambient_light_energy = float(k[6]) * (1.0 - 0.25 * gris) + flash * 2.0
 	ile.env.fog_light_color = (k[7] as Color).lerp(Color(0.55, 0.58, 0.62), gris * 0.8).lerp(Color(0.8, 0.82, 0.84), brouillard)
 	ile.env.fog_density = float(_defaut.fog_d) + 0.0045 * gris + 0.024 * brouillard
@@ -263,6 +271,13 @@ func _appliquer(delta: float) -> void:
 		_faisceau.visible = nuit > 0.05
 		(_faisceau.get_meta("mat") as StandardMaterial3D).albedo_color.a = 0.11 * nuit * pres
 		_faisceau.rotation.y += delta * 0.7
+
+
+var sky_updates := 0    # nombre de retouches du ciel (mesure)
+
+
+static func _ecart(a: Color, b: Color) -> float:
+	return maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b)))
 
 
 ## Portée de vue (m) : le brouillard et la pluie la réduisent (bots).

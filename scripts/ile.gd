@@ -125,6 +125,7 @@ func _environment() -> void:
 	sm.sun_angle_max = 20.0
 	sm.sun_curve = 0.12
 	sky.sky_material = sm
+	sky.radiance_size = Sky.RADIANCE_SIZE_64   # éclairage du ciel recalculé moins cher quand la météo le change
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY

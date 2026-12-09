@@ -164,6 +164,7 @@ func _ravitaillement_aerien() -> void:
 			at = p
 			break
 	var where := G.where(Vector3(at.x, 0, at.y))
+	G.mark("ravitaillement aérien")
 	aerien = pillage.spawn_aerien(Vector3(at.x, ile.ground_at(at.x, at.y), at.y))
 	message.emit("Ravitaillement aérien en approche : %s" % where)
 	announce.emit("RAVITAILLEMENT AÉRIEN", where)
@@ -250,6 +251,7 @@ func _on_phase(n: int) -> void:
 
 
 func _on_died(c: Joueur) -> void:
+	G.mark("élimination")
 	if not running or not info.has(c):
 		return
 	var inf: Dictionary = info[c]

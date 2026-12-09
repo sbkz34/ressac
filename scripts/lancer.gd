@@ -78,6 +78,7 @@ func _physics_process(delta: float) -> void:
 
 func _explode() -> void:
 	var at := global_position + Vector3(0, 0.2, 0)
+	G.mark("explosion")
 	G.play_at("grenade_explode", global_position, 4.0)
 	var space := get_world_3d().direct_space_state
 	for c in get_tree().get_nodes_in_group("combattant"):
@@ -114,6 +115,7 @@ func _explode() -> void:
 
 
 func _smoke() -> void:
+	G.mark("fumigène")
 	G.play_at("decoy", global_position, -2.0, 0.6)
 	var cloud := Node3D.new()
 	cloud.add_to_group("fumee")
